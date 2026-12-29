@@ -9,7 +9,9 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.PopupMenu
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 
@@ -33,7 +35,6 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(220, 244, 249))
             gravity = Gravity.CENTER_VERTICAL
             setShadowLayer(12f, 0f, 0f, Color.rgb(40, 190, 210))
-            contentDescription = "Fish"
         }
         val brandLp = FrameLayout.LayoutParams(-2, dp(54), Gravity.TOP or Gravity.START)
         brandLp.topMargin = dp(18)
@@ -60,13 +61,74 @@ class MainActivity : Activity() {
         menuLp.topMargin = dp(16)
         menuLp.marginEnd = dp(18)
         root.addView(menuButton, menuLp)
+
+        // Branded first-launch loading screen.
+        val loading = FrameLayout(this).apply {
+            setBackgroundColor(Color.rgb(8, 15, 31))
+            elevation = dp(20).toFloat()
+        }
+        val loadingContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(32), dp(24), dp(32), dp(24))
+        }
+        val logo = TextView(this).apply {
+            text = "><)))°>"
+            textSize = 38f
+            typeface = Typeface.create("monospace", Typeface.BOLD)
+            setTextColor(Color.rgb(143, 247, 239))
+            gravity = Gravity.CENTER
+            setShadowLayer(dp(18).toFloat(), 0f, 0f, Color.rgb(44, 225, 220))
+        }
+        val loadingTitle = TextView(this).apply {
+            text = "F I S H"
+            textSize = 22f
+            letterSpacing = 0.18f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Color.rgb(220, 244, 249))
+            gravity = Gravity.CENTER
+        }
+        val loadingSubtitle = TextView(this).apply {
+            text = "Preparando tu acuario..."
+            textSize = 13f
+            setTextColor(Color.rgb(126, 164, 184))
+            gravity = Gravity.CENTER
+        }
+        val progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(74, 222, 214))
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.rgb(74, 222, 214))
+        }
+        loadingContent.addView(logo, LinearLayout.LayoutParams(-1, dp(76)))
+        loadingContent.addView(loadingTitle, LinearLayout.LayoutParams(-1, dp(48)))
+        val subtitleLp = LinearLayout.LayoutParams(-1, dp(34))
+        loadingContent.addView(loadingSubtitle, subtitleLp)
+        val progressLp = LinearLayout.LayoutParams(dp(190), dp(4))
+        progressLp.topMargin = dp(22)
+        loadingContent.addView(progress, progressLp)
+        loading.addView(loadingContent, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+        root.addView(loading, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
+
+        loading.postDelayed({
+            loading.animate().alpha(0f).setDuration(350).withEndAction {
+                root.removeView(loading)
+            }.start()
+        }, 1150)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun showMenu(anchor: View) {
         PopupMenu(this, anchor).apply {
+            menu.add("Añadir pez").setOnMenuItemClickListener {
+                if (aquarium.addFish()) {
+                    Toast.makeText(this@MainActivity, "¡Nuevo pez en el acuario!", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this@MainActivity, "El acuario está lleno (máximo 8 peces).", Toast.LENGTH_SHORT).show()
+                }
+                true
+            }
             menu.add("Alimentar").setOnMenuItemClickListener {
                 aquarium.feed()
                 Toast.makeText(this@MainActivity, "Fish ha comido.", Toast.LENGTH_SHORT).show()
