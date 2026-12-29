@@ -1,0 +1,11 @@
+# Fish
+
+App Android nativa en Kotlin.
+
+Abre esta carpeta con Android Studio, espera a que Gradle sincronice y pulsa Run con un móvil conectado o emulador.
+Requiere JDK 17 y Android SDK 35. Nombre visible de la app: Fish.
+
+## GitHub Actions
+Al subir el proyecto a GitHub, el workflow `.github/workflows/android.yml` compila el APK debug.
+También puedes ejecutarlo manualmente desde la pestaña **Actions** con **Build Fish APK**.
+El APK aparece como artefacto `Fish-debug-apk`.
