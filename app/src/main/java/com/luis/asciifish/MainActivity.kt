@@ -62,7 +62,6 @@ class MainActivity : Activity() {
         menuLp.marginEnd = dp(18)
         root.addView(menuButton, menuLp)
 
-        // Branded first-launch loading screen.
         val loading = FrameLayout(this).apply {
             setBackgroundColor(Color.rgb(8, 15, 31))
             elevation = dp(20).toFloat()
@@ -101,8 +100,7 @@ class MainActivity : Activity() {
         }
         loadingContent.addView(logo, LinearLayout.LayoutParams(-1, dp(76)))
         loadingContent.addView(loadingTitle, LinearLayout.LayoutParams(-1, dp(48)))
-        val subtitleLp = LinearLayout.LayoutParams(-1, dp(34))
-        loadingContent.addView(loadingSubtitle, subtitleLp)
+        loadingContent.addView(loadingSubtitle, LinearLayout.LayoutParams(-1, dp(34)))
         val progressLp = LinearLayout.LayoutParams(dp(190), dp(4))
         progressLp.topMargin = dp(22)
         loadingContent.addView(progress, progressLp)
@@ -131,12 +129,7 @@ class MainActivity : Activity() {
             }
             menu.add("Alimentar").setOnMenuItemClickListener {
                 aquarium.feed()
-                Toast.makeText(this@MainActivity, "Fish ha comido.", Toast.LENGTH_SHORT).show()
-                true
-            }
-            menu.add("Jugar").setOnMenuItemClickListener {
-                aquarium.play()
-                Toast.makeText(this@MainActivity, "¡Hora de nadar!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, "¡Mira cómo cae la comida!", Toast.LENGTH_SHORT).show()
                 true
             }
             menu.add("Limpiar acuario").setOnMenuItemClickListener {
