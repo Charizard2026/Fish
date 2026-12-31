@@ -277,8 +277,13 @@ class AquariumView(context: Context) : View(context) {
         color: Int,
         turning: Float
     ) {
-        val chars = if (direction > 0) arrayOf(">", "(", "(", "(", "o", ">")
-                    else arrayOf("<", ")", ")", ")", "o", "<")
+        // Seven-character fish: tail, tail edge, three flexible body segments,
+        // eye and mouth. The left-facing version is a true horizontal mirror.
+        val chars = if (direction > 0) {
+            arrayOf(">", "<", "(", "(", "(", "o", ">")
+        } else {
+            arrayOf("<", "o", ")", ")", ")", ">", "<")
+        }
         val squish = if (size > 1.65f) 0.68f else 1f
         val turnScale = if (turning > 0f) (1f - turning * 0.85f).coerceAtLeast(0.12f) else 1f
         val fishSize = dp(32f) * size
@@ -293,7 +298,7 @@ class AquariumView(context: Context) : View(context) {
         for (i in chars.indices) {
             val bend = sin(frame * 0.033f - i * 0.68f + cx * 0.002f) * dp(12f) * size
             val char = if (i == 4 && size > 1.65f) "@" else chars[i]
-            val x = (i - 2.5f) * charWidth
+            val x = (i - 3f) * charWidth
             canvas.drawText(char, x, bend, textPaint)
         }
         canvas.restore()
