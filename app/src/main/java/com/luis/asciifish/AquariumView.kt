@@ -22,7 +22,8 @@ class AquariumView(context: Context) : View(context) {
         var targetSize: Float,
         val color: Int,
         var facing: Int = 1,
-        var turning: Float = 0f
+        var turning: Float = 0f,
+        var transferMode: Int = 0
     )
 
     private data class Food(var x: Float, var y: Float, val symbol: String, val speed: Float)
@@ -95,10 +96,19 @@ class AquariumView(context: Context) : View(context) {
         return true
     }
 
-    // Export the first fish as a portable text code that can be shared between phones.
-    fun exportFish(): String {
-        val swimmer = fish.first()
+    // A transfer is a one-way migration. The sender removes the fish after it swims off-screen.
+    fun exportFish(): String? {
+        val swimmer = fish.firstOrNull { it.transferMode == 0 } ?: return null
         return "FISH1,${swimmer.color},${swimmer.size},${swimmer.targetSize}"
+    }
+
+    fun beginOutgoingTransfer(): Boolean {
+        val swimmer = fish.firstOrNull { it.transferMode == 0 } ?: return false
+        swimmer.transferMode = 1
+        swimmer.vx = 0.018f
+        swimmer.facing = 1
+        invalidate()
+        return true
     }
 
     fun importFish(code: String): Boolean {
@@ -111,14 +121,15 @@ class AquariumView(context: Context) : View(context) {
             val target = parts[3].toFloat().coerceIn(0.65f, 1.8f)
             val index = fish.size
             fish.add(Fish(
-                x = 0.2f + (index % 4) * 0.19f,
-                y = 0.35f + (index % 3) * 0.12f,
-                vx = if (index % 2 == 0) 0.0022f else -0.0022f,
+                x = -0.18f,
+                y = 0.42f,
+                vx = 0.018f,
                 phase = index * 1.71f + 0.8f,
                 size = size,
                 targetSize = target,
                 color = color,
-                facing = if (index % 2 == 0) 1 else -1
+                facing = 1,
+                transferMode = 2
             ))
             invalidate()
             true
@@ -131,8 +142,22 @@ class AquariumView(context: Context) : View(context) {
         if (cleanliness > 60) "en calma." else "pidiendo una limpieza."
 
     private fun updateFish() {
-        fish.forEach { swimmer ->
+        val iterator = fish.iterator()
+        while (iterator.hasNext()) {
+            val swimmer = iterator.next()
             swimmer.phase += 0.035f
+            if (swimmer.transferMode != 0) {
+                swimmer.x += swimmer.vx
+                if (swimmer.transferMode == 1 && swimmer.x > 1.22f) {
+                    iterator.remove()
+                    continue
+                }
+                if (swimmer.transferMode == 2 && swimmer.x >= 0.28f) {
+                    swimmer.transferMode = 0
+                    swimmer.vx = 0.0022f
+                }
+                continue
+            }
             swimmer.size += (swimmer.targetSize - swimmer.size) * 0.012f
             if (swimmer.size > 1.75f) {
                 // A very full fish briefly squishes, shows its @ eye, then returns to normal.
