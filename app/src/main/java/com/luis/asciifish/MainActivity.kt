@@ -45,8 +45,13 @@ class MainActivity : Activity() {
     private val payloadCallback = object : PayloadCallback() {
         override fun onPayloadReceived(endpointId: String, payload: Payload) {
             val bytes = payload.asBytes() ?: return
-            val added = aquarium.importFish(String(bytes, Charsets.UTF_8))
-            if (added) Toast.makeText(this@MainActivity, "¡Un pez ha nadado hasta tu acuario!", Toast.LENGTH_LONG).show()
+            val message = String(bytes, Charsets.UTF_8)
+            if (message.startsWith("FISH1,")) {
+                runOnUiThread {
+                    val added = aquarium.importFish(message)
+                    if (added) Toast.makeText(this@MainActivity, "¡Un pez está nadando hacia tu acuario!", Toast.LENGTH_LONG).show()
+                }
+            }
         }
         override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) = Unit
     }
@@ -59,7 +64,11 @@ class MainActivity : Activity() {
             if (resolution.status.isSuccess) {
                 connected.add(endpointId)
                 if (sentTo.add(endpointId)) {
-                    connections.sendPayload(endpointId, Payload.fromBytes(aquarium.exportFish().toByteArray(Charsets.UTF_8)))
+                    val fishData = aquarium.exportFish()
+                    if (fishData != null) {
+                        connections.sendPayload(endpointId, Payload.fromBytes(fishData.toByteArray(Charsets.UTF_8)))
+                            .addOnSuccessListener { aquarium.beginOutgoingTransfer() }
+                    }
                 }
             } else {
                 connected.remove(endpointId)
