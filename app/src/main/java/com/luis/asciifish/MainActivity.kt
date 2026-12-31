@@ -1,27 +1,89 @@
 package com.luis.asciifish
 
+import android.Manifest
 import android.app.Activity
-import android.content.Intent
 import android.app.AlertDialog
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.EditText
-import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import com.google.android.gms.nearby.Nearby
+import com.google.android.gms.nearby.connection.AdvertisingOptions
+import com.google.android.gms.nearby.connection.ConnectionInfo
+import com.google.android.gms.nearby.connection.ConnectionLifecycleCallback
+import com.google.android.gms.nearby.connection.ConnectionResolution
+import com.google.android.gms.nearby.connection.ConnectionsClient
+import com.google.android.gms.nearby.connection.DiscoveredEndpointInfo
+import com.google.android.gms.nearby.connection.DiscoveryOptions
+import com.google.android.gms.nearby.connection.EndpointDiscoveryCallback
+import com.google.android.gms.nearby.connection.Payload
+import com.google.android.gms.nearby.connection.PayloadCallback
+import com.google.android.gms.nearby.connection.PayloadTransferUpdate
+import com.google.android.gms.nearby.connection.Strategy
+import java.util.UUID
 
 class MainActivity : Activity() {
     private lateinit var aquarium: AquariumView
+    private lateinit var connections: ConnectionsClient
+    private val serviceId = "com.luis.asciifish.nearby"
+    private val localEndpointName = "Fish-" + UUID.randomUUID().toString().take(6)
+    private val connected = mutableSetOf<String>()
+    private val sentTo = mutableSetOf<String>()
+    private var nearbyStarted = false
+    private var menuDialog: AlertDialog? = null
+
+    private val payloadCallback = object : PayloadCallback() {
+        override fun onPayloadReceived(endpointId: String, payload: Payload) {
+            val bytes = payload.asBytes() ?: return
+            val added = aquarium.importFish(String(bytes, Charsets.UTF_8))
+            if (added) Toast.makeText(this@MainActivity, "¡Un pez ha nadado hasta tu acuario!", Toast.LENGTH_LONG).show()
+        }
+        override fun onPayloadTransferUpdate(endpointId: String, update: PayloadTransferUpdate) = Unit
+    }
+
+    private val lifecycleCallback = object : ConnectionLifecycleCallback() {
+        override fun onConnectionInitiated(endpointId: String, info: ConnectionInfo) {
+            connections.acceptConnection(endpointId, payloadCallback)
+        }
+        override fun onConnectionResult(endpointId: String, resolution: ConnectionResolution) {
+            if (resolution.status.isSuccess) {
+                connected.add(endpointId)
+                if (sentTo.add(endpointId)) {
+                    connections.sendPayload(endpointId, Payload.fromBytes(aquarium.exportFish().toByteArray(Charsets.UTF_8)))
+                }
+            } else {
+                connected.remove(endpointId)
+            }
+        }
+        override fun onDisconnected(endpointId: String) {
+            connected.remove(endpointId)
+            sentTo.remove(endpointId)
+        }
+    }
+
+    private val discoveryCallback = object : EndpointDiscoveryCallback() {
+        override fun onEndpointFound(endpointId: String, info: DiscoveredEndpointInfo) {
+            // Deterministic initiator prevents both phones requesting at the same time.
+            if (localEndpointName < info.endpointName && endpointId !in connected) {
+                connections.requestConnection(localEndpointName, endpointId, lifecycleCallback)
+            }
+        }
+        override fun onEndpointLost(endpointId: String) { connected.remove(endpointId) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        connections = Nearby.getConnectionsClient(this)
         window.statusBarColor = Color.rgb(8, 15, 31)
         window.navigationBarColor = Color.rgb(8, 15, 31)
 
@@ -57,7 +119,7 @@ class MainActivity : Activity() {
             contentDescription = "Abrir menú"
             isClickable = true
             isFocusable = true
-            setOnClickListener { showMenu(it) }
+            setOnClickListener { showMenu() }
         }
         val menuLp = FrameLayout.LayoutParams(dp(50), dp(50), Gravity.TOP or Gravity.END)
         menuLp.topMargin = dp(16)
@@ -109,75 +171,121 @@ class MainActivity : Activity() {
         loading.addView(loadingContent, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
         root.addView(loading, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
-
         loading.postDelayed({
-            loading.animate().alpha(0f).setDuration(350).withEndAction {
-                root.removeView(loading)
-            }.start()
+            loading.animate().alpha(0f).setDuration(350).withEndAction { root.removeView(loading) }.start()
         }, 1150)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
-    private fun showMenu(anchor: View) {
-        PopupMenu(this, anchor).apply {
-            menu.add("Añadir pez").setOnMenuItemClickListener {
-                if (aquarium.addFish()) {
-                    Toast.makeText(this@MainActivity, "¡Nuevo pez en el acuario!", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(this@MainActivity, "El acuario está lleno (máximo 8 peces).", Toast.LENGTH_SHORT).show()
-                }
-                true
+    private fun showMenu() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(18), dp(22), dp(16))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(12, 29, 49))
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), Color.rgb(42, 91, 111))
             }
-            menu.add("Enviar un pez").setOnMenuItemClickListener {
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, aquarium.exportFish())
-                }
-                startActivity(Intent.createChooser(send, "Enviar pez de Fish"))
-                true
-            }
-            menu.add("Recibir un pez").setOnMenuItemClickListener {
-                val input = EditText(this@MainActivity).apply {
-                    hint = "Pega aquí el código FISH1..."
-                    setSingleLine(true)
-                }
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Recibir pez")
-                    .setMessage("Pega el código que te han enviado desde otro móvil.")
-                    .setView(input)
-                    .setNegativeButton("Cancelar", null)
-                    .setPositiveButton("Añadir") { _, _ ->
-                        val added = aquarium.importFish(input.text.toString())
-                        Toast.makeText(this@MainActivity,
-                            if (added) "¡El pez ha llegado al acuario!" else "Código no válido o acuario lleno.",
-                            Toast.LENGTH_LONG).show()
-                    }
-                    .show()
-                true
-            }
-            menu.add("Alimentar").setOnMenuItemClickListener {
-                aquarium.feed()
-                Toast.makeText(this@MainActivity, "¡Mira cómo cae la comida!", Toast.LENGTH_SHORT).show()
-                true
-            }
-            menu.add("Limpiar acuario").setOnMenuItemClickListener {
-                aquarium.clean()
-                Toast.makeText(this@MainActivity, "Agua cristalina.", Toast.LENGTH_SHORT).show()
-                true
-            }
-            menu.add("Estado de Fish").setOnMenuItemClickListener {
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Estado del acuario")
-                    .setMessage(aquarium.status())
-                    .setPositiveButton("Perfecto", null)
-                    .show()
-                true
-            }
-            show()
         }
+        val title = TextView(this).apply {
+            text = "TU ACUARIO"
+            textSize = 19f
+            letterSpacing = 0.12f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(Color.rgb(143, 247, 239))
+            setPadding(dp(4), dp(4), dp(4), dp(8))
+        }
+        panel.addView(title)
+        val subtitle = TextView(this).apply {
+            text = "Cuida, descubre y conoce otros peces."
+            textSize = 13f
+            setTextColor(Color.rgb(153, 181, 198))
+            setPadding(dp(4), 0, dp(4), dp(12))
+        }
+        panel.addView(subtitle)
+
+        fun addAction(label: String, detail: String, action: () -> Unit) {
+            val button = Button(this).apply {
+                text = "$label\n$detail"
+                textSize = 14f
+                isAllCaps = false
+                gravity = Gravity.CENTER_VERTICAL
+                setTextColor(Color.rgb(224, 245, 248))
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(23, 49, 70))
+                    cornerRadius = dp(14).toFloat()
+                    setStroke(dp(1), Color.rgb(42, 83, 101))
+                }
+                setPadding(dp(14), dp(8), dp(14), dp(8))
+                setOnClickListener { menuDialog?.dismiss(); action() }
+            }
+            val lp = LinearLayout.LayoutParams(-1, dp(62))
+            lp.bottomMargin = dp(8)
+            panel.addView(button, lp)
+        }
+
+        addAction("＋  Añadir pez", "Invita a otro habitante al acuario") {
+            val added = aquarium.addFish()
+            Toast.makeText(this, if (added) "¡Nuevo pez!" else "Acuario lleno (8 peces).", Toast.LENGTH_SHORT).show()
+        }
+        addAction("✦  Alimentar", "Haz caer comida desde la superficie") { aquarium.feed() }
+        addAction("≈  Limpiar acuario", "Devuelve el agua a su estado cristalino") { aquarium.clean() }
+        addAction("⇄  Intercambio cercano", "Los peces llegan automáticamente desde otros móviles") {
+            Toast.makeText(this, "Fish busca otros acuarios cercanos mientras está abierta.", Toast.LENGTH_LONG).show()
+        }
+        addAction("◉  Estado del acuario", "Consulta los habitantes y el agua") {
+            AlertDialog.Builder(this).setTitle("Estado de Fish").setMessage(aquarium.status())
+                .setPositiveButton("Cerrar", null).show()
+        }
+        menuDialog = AlertDialog.Builder(this).setView(panel).create()
+        menuDialog?.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        menuDialog?.show()
+        menuDialog?.window?.setBackgroundDrawableResource(android.R.color.transparent)
     }
 
-    override fun onResume() { super.onResume(); aquarium.start() }
-    override fun onPause() { aquarium.stop(); super.onPause() }
+    private fun startNearby() {
+        if (nearbyStarted) return
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), 71)
+            return
+        }
+        nearbyStarted = true
+        val strategy = Strategy.P2P_CLUSTER
+        connections.startAdvertising(
+            localEndpointName, serviceId, lifecycleCallback,
+            AdvertisingOptions.Builder().setStrategy(strategy).build()
+        )
+        connections.startDiscovery(
+            serviceId, discoveryCallback,
+            DiscoveryOptions.Builder().setStrategy(strategy).build()
+        )
+    }
+
+    private fun stopNearby() {
+        if (!nearbyStarted) return
+        nearbyStarted = false
+        connections.stopAdvertising()
+        connections.stopDiscovery()
+        connections.stopAllEndpoints()
+        connected.clear()
+        sentTo.clear()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 71 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) startNearby()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        aquarium.start()
+        startNearby()
+    }
+
+    override fun onPause() {
+        stopNearby()
+        aquarium.stop()
+        super.onPause()
+    }
 }
