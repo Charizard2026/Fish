@@ -1,6 +1,7 @@
 package com.luis.asciifish
 
 import android.app.Activity
+import android.content.Intent
 import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Typeface
@@ -10,6 +11,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.EditText
 import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -125,6 +127,33 @@ class MainActivity : Activity() {
                 } else {
                     Toast.makeText(this@MainActivity, "El acuario está lleno (máximo 8 peces).", Toast.LENGTH_SHORT).show()
                 }
+                true
+            }
+            menu.add("Enviar un pez").setOnMenuItemClickListener {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, aquarium.exportFish())
+                }
+                startActivity(Intent.createChooser(send, "Enviar pez de Fish"))
+                true
+            }
+            menu.add("Recibir un pez").setOnMenuItemClickListener {
+                val input = EditText(this@MainActivity).apply {
+                    hint = "Pega aquí el código FISH1..."
+                    setSingleLine(true)
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Recibir pez")
+                    .setMessage("Pega el código que te han enviado desde otro móvil.")
+                    .setView(input)
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Añadir") { _, _ ->
+                        val added = aquarium.importFish(input.text.toString())
+                        Toast.makeText(this@MainActivity,
+                            if (added) "¡El pez ha llegado al acuario!" else "Código no válido o acuario lleno.",
+                            Toast.LENGTH_LONG).show()
+                    }
+                    .show()
                 true
             }
             menu.add("Alimentar").setOnMenuItemClickListener {
