@@ -5,6 +5,9 @@ on:
     branches: [ "main", "master" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -27,3 +30,12 @@ jobs:
         with:
           name: Fish-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish APK in repository root
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Fish.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Fish.apk
+          git commit -m "Update Fish APK [skip ci]" || exit 0
+          git push
