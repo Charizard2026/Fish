@@ -9,39 +9,45 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.view.View
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
 class AquariumView(context: Context) : View(context) {
     private data class Fish(
-        val phase: Float,
-        val speed: Float,
-        val depth: Float,
-        val size: Float,
-        val color: Int
+        var x: Float,
+        var y: Float,
+        var vx: Float,
+        var phase: Float,
+        var size: Float,
+        var targetSize: Float,
+        val color: Int,
+        var facing: Int = 1,
+        var turning: Float = 0f,
+        var jumping: Int = 0,
+        var nextJump: Int = 180
     )
+
+    private data class Food(var x: Float, var y: Float, val symbol: String, val speed: Float)
 
     private var frame = 0
     private var running = false
     private var hunger = 2
     private var cleanliness = 100
-    private var playBoost = 0
     private val density = resources.displayMetrics.density
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val food = mutableListOf<Food>()
     private val fish = mutableListOf(
-        Fish(0f, 0.016f, 0.49f, 1f, Color.rgb(143, 247, 239))
+        Fish(0.28f, 0.49f, 0.0025f, 0f, 1f, 1f, Color.rgb(143, 247, 239), 1)
     )
     private val fishColors = intArrayOf(
-        Color.rgb(143, 247, 239),
-        Color.rgb(255, 190, 112),
-        Color.rgb(174, 166, 255),
-        Color.rgb(255, 145, 180),
-        Color.rgb(151, 231, 167),
-        Color.rgb(255, 225, 139),
-        Color.rgb(124, 201, 255),
-        Color.rgb(235, 180, 255)
+        Color.rgb(143, 247, 239), Color.rgb(255, 190, 112),
+        Color.rgb(174, 166, 255), Color.rgb(255, 145, 180),
+        Color.rgb(151, 231, 167), Color.rgb(255, 225, 139),
+        Color.rgb(124, 201, 255), Color.rgb(235, 180, 255)
     )
+    private val foodSymbols = arrayOf("*", "+", "o", ".", "°", "✦")
 
     private val tick = object : Runnable {
         override fun run() {
@@ -49,36 +55,86 @@ class AquariumView(context: Context) : View(context) {
             frame++
             if (frame % 1100 == 0) hunger = (hunger + 1).coerceAtMost(10)
             if (frame % 1600 == 0) cleanliness = (cleanliness - 1).coerceAtLeast(0)
-            if (playBoost > 0) playBoost--
+            updateFish()
+            updateFood()
             invalidate()
-            handler.postDelayed(this, 40)
+            handler.postDelayed(this, 32)
         }
     }
 
     fun start() { if (!running) { running = true; handler.post(tick) } }
     fun stop() { running = false; handler.removeCallbacks(tick) }
-    fun feed() { hunger = (hunger - 3).coerceAtLeast(0) }
-    fun play() { playBoost = 180; frame += 18 }
+
+    fun feed() {
+        hunger = (hunger - 3).coerceAtLeast(0)
+        val count = 18
+        repeat(count) { i ->
+            food.add(Food(
+                x = 0.12f + (i % 6) * 0.15f,
+                y = -0.04f - (i / 6) * 0.06f,
+                symbol = foodSymbols[i % foodSymbols.size],
+                speed = 0.0025f + (i % 4) * 0.0007f
+            ))
+        }
+        fish.forEach { it.targetSize = (it.targetSize + 0.24f).coerceAtMost(2.15f) }
+    }
+
     fun clean() { cleanliness = 100 }
 
     fun addFish(): Boolean {
         if (fish.size >= 8) return false
         val index = fish.size
-        fish.add(
-            Fish(
-                phase = index * 1.71f + 0.8f,
-                speed = 0.012f + index * 0.0015f,
-                depth = 0.34f + (index % 4) * 0.105f,
-                size = 0.78f + (index % 3) * 0.09f,
-                color = fishColors[index % fishColors.size]
-            )
-        )
+        fish.add(Fish(
+            x = 0.18f + (index % 4) * 0.19f,
+            y = 0.34f + (index % 3) * 0.12f,
+            vx = if (index % 2 == 0) 0.0022f else -0.0022f,
+            phase = index * 1.71f + 0.8f,
+            size = 0.82f,
+            targetSize = 0.82f,
+            color = fishColors[index % fishColors.size],
+            facing = if (index % 2 == 0) 1 else -1
+        ))
         invalidate()
         return true
     }
 
     fun status() = "Peces  ${fish.size} / 8\nHambre  $hunger / 10\nAgua  $cleanliness%\n\nTu pequeño acuario está " +
         if (cleanliness > 60) "en calma." else "pidiendo una limpieza."
+
+    private fun updateFish() {
+        fish.forEach { swimmer ->
+            swimmer.phase += 0.035f
+            swimmer.size += (swimmer.targetSize - swimmer.size) * 0.012f
+            if (swimmer.size > 1.75f) {
+                // A very full fish briefly squishes, shows its @ eye, then returns to normal.
+                swimmer.targetSize = 1f
+            }
+            if (swimmer.turning > 0f) {
+                swimmer.turning = (swimmer.turning - 0.12f).coerceAtLeast(0f)
+            }
+            swimmer.x += swimmer.vx
+            if (swimmer.x > 0.84f || swimmer.x < 0.16f) {
+                swimmer.vx = -swimmer.vx
+                swimmer.facing = if (swimmer.vx >= 0f) 1 else -1
+                swimmer.turning = 1f
+            }
+            swimmer.nextJump--
+            if (swimmer.nextJump <= 0 && swimmer.jumping == 0) {
+                swimmer.jumping = 48
+                swimmer.nextJump = 260 + (swimmer.phase * 100).toInt().let { abs(it % 220) }
+            }
+            if (swimmer.jumping > 0) swimmer.jumping--
+        }
+    }
+
+    private fun updateFood() {
+        val iterator = food.iterator()
+        while (iterator.hasNext()) {
+            val item = iterator.next()
+            item.y += item.speed
+            if (item.y > 0.78f) iterator.remove()
+        }
+    }
 
     private fun dp(v: Float) = v * density
 
@@ -143,14 +199,25 @@ class AquariumView(context: Context) : View(context) {
             canvas.drawText(if (i % 3 == 0) "o" else "·", bx, bottom - travel, textPaint)
         }
 
-        // Every fish swims on its own path and keeps its own colour.
-        for (swimmer in fish) {
-            val phase = frame * swimmer.speed + swimmer.phase +
-                if (playBoost > 0) sin(frame * 0.12f + swimmer.phase) * 0.45f else 0f
-            val cx = w * (0.5f + sin(phase) * 0.29f)
-            val cy = h * swimmer.depth + sin(phase * 0.61f) * h * 0.055f
-            drawFish(canvas, textPaint, cx, cy, if (cos(phase) >= 0f) 1f else -1f,
-                swimmer.size, swimmer.color)
+        // Food falls from the top after tapping Feed.
+        textPaint.textSize = dp(22f)
+        food.forEach { item ->
+            textPaint.color = Color.rgb(255, 218, 128)
+            canvas.drawText(item.symbol, w * item.x, h * item.y, textPaint)
+        }
+
+        fish.forEach { swimmer ->
+            val jumpOffset = if (swimmer.jumping > 0) {
+                val t = (48 - swimmer.jumping) / 48f
+                -sin(t * Math.PI).toFloat() * h * 0.72f
+            } else 0f
+            // Hide the fish briefly once it has leapt beyond the top edge.
+            val hiddenAtApex = swimmer.jumping in 17..31
+            if (hiddenAtApex) return@forEach
+            val bob = sin(swimmer.phase) * h * 0.025f
+            val cx = w * swimmer.x
+            val cy = h * swimmer.y + bob + jumpOffset
+            drawFish(canvas, textPaint, cx, cy, swimmer.facing, swimmer.size, swimmer.color, swimmer.turning)
         }
 
         paint.shader = LinearGradient(0f, bottom, 0f, h,
@@ -164,20 +231,30 @@ class AquariumView(context: Context) : View(context) {
         textPaint: Paint,
         cx: Float,
         cy: Float,
-        direction: Float,
+        direction: Int,
         size: Float,
-        color: Int
+        color: Int,
+        turning: Float
     ) {
-        val chars = if (direction > 0f) arrayOf(">", "(", "(", "(", "o", ">")
+        val chars = if (direction > 0) arrayOf(">", "(", "(", "(", "o", ">")
                     else arrayOf("<", ")", ")", ")", "o", "<")
-        textPaint.textSize = dp(32f) * size
+        val squish = if (size > 1.65f) 0.68f else 1f
+        val turnScale = if (turning > 0f) (1f - turning * 0.85f).coerceAtLeast(0.12f) else 1f
+        val fishSize = dp(32f) * size
+        textPaint.textSize = fishSize
         textPaint.color = color
-        textPaint.setShadowLayer(dp(13f), 0f, 0f, Color.argb(125, Color.red(color), Color.green(color), Color.blue(color)))
-        val fishWidth = textPaint.measureText("M")
+        textPaint.setShadowLayer(dp(13f), 0f, 0f,
+            Color.argb(125, Color.red(color), Color.green(color), Color.blue(color)))
+        val charWidth = textPaint.measureText("M")
+        canvas.save()
+        canvas.translate(cx, cy)
+        canvas.scale(direction * turnScale, squish)
         for (i in chars.indices) {
             val bend = sin(frame * 0.033f - i * 0.68f + cx * 0.002f) * dp(12f) * size
-            val x = cx + (i - 2.5f) * fishWidth * direction
-            canvas.drawText(chars[i], x, cy + bend, textPaint)
+            val char = if (i == 4 && size > 1.65f) "@" else chars[i]
+            val x = (i - 2.5f) * charWidth
+            canvas.drawText(char, x, bend, textPaint)
         }
+        canvas.restore()
     }
 }
