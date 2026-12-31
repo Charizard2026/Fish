@@ -248,7 +248,7 @@ class AquariumView(context: Context) : View(context) {
         val charWidth = textPaint.measureText("M")
         canvas.save()
         canvas.translate(cx, cy)
-        canvas.scale(direction * turnScale, squish)
+        canvas.scale(turnScale, squish)
         for (i in chars.indices) {
             val bend = sin(frame * 0.033f - i * 0.68f + cx * 0.002f) * dp(12f) * size
             val char = if (i == 4 && size > 1.65f) "@" else chars[i]
