@@ -9,7 +9,6 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.view.View
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -23,9 +22,7 @@ class AquariumView(context: Context) : View(context) {
         var targetSize: Float,
         val color: Int,
         var facing: Int = 1,
-        var turning: Float = 0f,
-        var jumping: Int = 0,
-        var nextJump: Int = 180
+        var turning: Float = 0f
     )
 
     private data class Food(var x: Float, var y: Float, val symbol: String, val speed: Float)
@@ -98,6 +95,38 @@ class AquariumView(context: Context) : View(context) {
         return true
     }
 
+    // Export the first fish as a portable text code that can be shared between phones.
+    fun exportFish(): String {
+        val swimmer = fish.first()
+        return "FISH1,${swimmer.color},${swimmer.size},${swimmer.targetSize}"
+    }
+
+    fun importFish(code: String): Boolean {
+        if (fish.size >= 8) return false
+        return try {
+            val parts = code.trim().split(",")
+            if (parts.size != 4 || parts[0] != "FISH1") return false
+            val color = parts[1].toInt()
+            val size = parts[2].toFloat().coerceIn(0.65f, 1.8f)
+            val target = parts[3].toFloat().coerceIn(0.65f, 1.8f)
+            val index = fish.size
+            fish.add(Fish(
+                x = 0.2f + (index % 4) * 0.19f,
+                y = 0.35f + (index % 3) * 0.12f,
+                vx = if (index % 2 == 0) 0.0022f else -0.0022f,
+                phase = index * 1.71f + 0.8f,
+                size = size,
+                targetSize = target,
+                color = color,
+                facing = if (index % 2 == 0) 1 else -1
+            ))
+            invalidate()
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun status() = "Peces  ${fish.size} / 8\nHambre  $hunger / 10\nAgua  $cleanliness%\n\nTu pequeño acuario está " +
         if (cleanliness > 60) "en calma." else "pidiendo una limpieza."
 
@@ -118,12 +147,6 @@ class AquariumView(context: Context) : View(context) {
                 swimmer.facing = if (swimmer.vx >= 0f) 1 else -1
                 swimmer.turning = 1f
             }
-            swimmer.nextJump--
-            if (swimmer.nextJump <= 0 && swimmer.jumping == 0) {
-                swimmer.jumping = 48
-                swimmer.nextJump = 260 + (swimmer.phase * 100).toInt().let { abs(it % 220) }
-            }
-            if (swimmer.jumping > 0) swimmer.jumping--
         }
     }
 
@@ -207,16 +230,9 @@ class AquariumView(context: Context) : View(context) {
         }
 
         fish.forEach { swimmer ->
-            val jumpOffset = if (swimmer.jumping > 0) {
-                val t = (48 - swimmer.jumping) / 48f
-                -sin(t * Math.PI).toFloat() * h * 0.72f
-            } else 0f
-            // Hide the fish briefly once it has leapt beyond the top edge.
-            val hiddenAtApex = swimmer.jumping in 17..31
-            if (hiddenAtApex) return@forEach
             val bob = sin(swimmer.phase) * h * 0.025f
             val cx = w * swimmer.x
-            val cy = h * swimmer.y + bob + jumpOffset
+            val cy = h * swimmer.y + bob
             drawFish(canvas, textPaint, cx, cy, swimmer.facing, swimmer.size, swimmer.color, swimmer.turning)
         }
 
